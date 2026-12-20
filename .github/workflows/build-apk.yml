@@ -1,0 +1,66 @@
+# XPlay: turns index.html into an installable Android APK (phones and Android TV).
+# 1. Put index.html in the root of your GitHub repo.
+# 2. Save this file as .github/workflows/build-apk.yml
+# 3. Push (or open the Actions tab and press "Run workflow").
+# Note: the build downloads the Space Grotesk font once and bundles it, so the installed app works offline.
+# 4. When it finishes, open the run and download the "XPlay-apk" file. Unzip it and install app-debug.apk.
+name: Build XPlay APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Create the Android project
+        run: |
+          mkdir www
+          cp index.html www/index.html
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6
+          npx cap init XPlay com.xplay.app --web-dir=www
+          npx cap add android
+
+      - name: Bundle Space Grotesk so the app needs no internet
+        run: |
+          mkdir -p www/fonts
+          curl -s -A "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36" "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;700&display=swap" -o www/fonts/raw.css
+          i=0
+          for u in $(grep -o 'https://[^)]*woff2' www/fonts/raw.css | sort -u); do
+            i=$((i+1)); curl -s "$u" -o "www/fonts/sg$i.woff2"; sed -i "s#$u#sg$i.woff2#g" www/fonts/raw.css
+          done
+          mv www/fonts/raw.css www/fonts/fonts.css
+          sed -i 's#<link href="https://fonts.googleapis.com[^>]*>#<link rel="stylesheet" href="fonts/fonts.css">#; /rel="preconnect"/d' www/index.html
+
+      - name: Landscape, TV launcher and no touchscreen needed
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="landscape"#' $M
+          sed -i 's#<category android:name="android.intent.category.LAUNCHER" />#&\n<category android:name="android.intent.category.LEANBACK_LAUNCHER" />#' $M
+          sed -i 's#<application#<uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n<application#' $M
+
+      - name: Build APK
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XPlay-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
