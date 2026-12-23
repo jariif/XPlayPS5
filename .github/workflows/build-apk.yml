@@ -1,93 +1,120 @@
-# XPlay: turns index.html into an installable Android APK (phones and Android TV).
-# 1. Put index.html in the root of your GitHub repo.
-# 2. Save this file as .github/workflows/build-apk.yml
-# 3. Push (or open the Actions tab and press "Run workflow").
-# Note: the build downloads the Space Grotesk font once and bundles it, so the installed app works offline.
-# 4. When it finishes, open the run and download the "XPlay-apk" file. Unzip it and install app-debug.apk.
 name: Build XPlay APK
-
 on:
   push:
-    branches: [main]
   workflow_dispatch:
-
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
       - name: Create the Android project
         run: |
-          mkdir www
-          cp index.html www/index.html
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6
-          npx cap init XPlay com.xplay.app --web-dir=www
-          npx cap add android
-
-      - name: Bundle Space Grotesk so the app needs no internet
-        run: |
-          mkdir -p www/fonts
-          curl -s -A "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36" "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;700&display=swap" -o www/fonts/raw.css
-          i=0
-          for u in $(grep -o 'https://[^)]*woff2' www/fonts/raw.css | sort -u); do
-            i=$((i+1)); curl -s "$u" -o "www/fonts/sg$i.woff2"; sed -i "s#$u#sg$i.woff2#g" www/fonts/raw.css
-          done
-          mv www/fonts/raw.css www/fonts/fonts.css
-          sed -i 's#<link href="https://fonts.googleapis.com[^>]*>#<link rel="stylesheet" href="fonts/fonts.css">#; /rel="preconnect"/d' www/index.html
-
-      - name: Fullscreen immersive activity
-        run: |
-          mkdir -p android/app/src/main/java/com/xplay/app
-          cat > android/app/src/main/java/com/xplay/app/MainActivity.java <<'EOF'
+          A=app/src/main
+          mkdir -p $A/assets $A/java/com/xplay/app $A/res/drawable
+          # all sounds are inside index.html
+          cp index.html $A/assets/
+          echo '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' | base64 -d > app/xplay.p12
+          cat > settings.gradle <<'X'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'XPlay'
+          include ':app'
+          X
+          cat > app/build.gradle <<X
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.xplay.app'
+            compileSdk 34
+            signingConfigs { debug { storeFile file('xplay.p12'); storeType 'pkcs12'; storePassword 'xplay123'; keyAlias 'xplay'; keyPassword 'xplay123' } }
+            defaultConfig { applicationId 'com.xplay.app'; minSdk 21; targetSdk 34; versionCode ${{ github.run_number }}; versionName '1.0' }
+          }
+          X
+          cat > $A/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.VIBRATE"/>
+            <uses-feature android:name="android.software.leanback" android:required="false"/>
+            <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+            <application android:label="XPlay" android:icon="@drawable/icon" android:largeHeap="true" android:banner="@drawable/banner" android:hardwareAccelerated="true">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape"
+                  android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation"
+                  android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          # real PNG images: cheap TV launchers may not draw XML shapes
+          python3 - <<'PY'
+          import struct,zlib
+          def png(path,w,h):
+              def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+              raw=bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  for x in range(w):
+                      t=(x/w+y/h)/2
+                      c=[int(p+(q-p)*t) for p,q in zip((47,107,255),(3,11,48))]
+                      # white play triangle in the middle
+                      u=(x-w/2)/h; v=(y-h/2)/h
+                      if -.14<=u<=.22 and abs(v)<=(.22-u)*.62: c=[255,255,255]
+                      raw+=bytes(c)
+              open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+ch(b'IDAT',zlib.compress(bytes(raw),9))+ch(b'IEND',b''))
+          png('app/src/main/res/drawable/banner.png',320,180)
+          png('app/src/main/res/drawable/icon.png',192,192)
+          PY
+          cat > $A/java/com/xplay/app/MainActivity.java <<'X'
           package com.xplay.app;
-
+          import android.app.Activity;
           import android.os.Bundle;
+          import android.view.KeyEvent;
           import android.view.View;
           import android.view.WindowManager;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onCreate(Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
+          import android.webkit.*;
+          public class MainActivity extends Activity {
+            private WebView w;
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
               getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              w = new WebView(this);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);                    // localStorage: remembers setup and saves
+              s.setAllowFileAccess(true);
+              s.setMediaPlaybackRequiresUserGesture(false);    // lets sounds play
+              w.setWebChromeClient(new WebChromeClient());
+              w.setBackgroundColor(0xFF000000);
+              setContentView(w);
+              w.requestFocus();
+              w.loadUrl("file:///android_asset/index.html");
             }
-            @Override
-            public void onWindowFocusChanged(boolean hasFocus) {
-              super.onWindowFocusChanged(hasFocus);
-              if (hasFocus) {
-                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-              }
+            private void send(String key) {
+              w.evaluateJavascript("['keydown','keyup'].forEach(function(t){document.dispatchEvent(new KeyboardEvent(t,{key:'" + key + "',bubbles:true}))})", null);
             }
+            @Override public boolean dispatchKeyEvent(KeyEvent e) {
+              int c = e.getKeyCode();
+              if (c == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) send("Escape"); return true; }
+              if (c == KeyEvent.KEYCODE_DPAD_CENTER) return super.dispatchKeyEvent(new KeyEvent(e.getAction(), KeyEvent.KEYCODE_ENTER));
+              return super.dispatchKeyEvent(e);
+            }
+            @Override public void onWindowFocusChanged(boolean f) {
+              super.onWindowFocusChanged(f);
+              if (f) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
+            @Override protected void onPause() { super.onPause(); w.onPause(); w.pauseTimers(); }
+            @Override protected void onResume() { super.onResume(); w.resumeTimers(); w.onResume(); }
           }
-          EOF
-
-      - name: Landscape, TV launcher and no touchscreen needed
-        run: |
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<activity#<activity android:screenOrientation="landscape"#' $M
-          sed -i 's#<category android:name="android.intent.category.LAUNCHER" />#&\n<category android:name="android.intent.category.LEANBACK_LAUNCHER" />#' $M
-          sed -i 's#<application#<uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n<application#' $M
-
-      - name: Build APK
-        run: |
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
+          X
+      - run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: XPlay-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
